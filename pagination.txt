@@ -1,0 +1,59 @@
+C'est l'étape parfaite pour monter en niveau ! En passant des APIView aux Generic Views ou aux ViewSets, tu vas diviser ton code Django par trois tout en le rendant plus puissant.1. Pourquoi changer ? (La stratégie)APIView : C'est le mode "manuel". Tu écris tout toi-même. C'est bien pour apprendre, mais long pour un vrai projet.Generic Views (ListCreateAPIView, RetrieveDestroyAPIView) : C'est le mode "semi-automatique". Django connaît déjà les actions classiques (lister, créer, supprimer).ViewSets + Routers : C'est le mode "pilote automatique". Une seule classe gère TOUT (Get all, Get one, Post, Put, Delete) et le Router génère les URLs tout seul.2. Plan d'attaque : La Pagination avec une Generic ViewPour avoir la pagination facilement, le plus simple est d'utiliser une ListAPIView.Côté Django (views.py) :D'abord, on définit la taille de la page dans settings.py (ou directement dans la vue) :pythonfrom rest_framework.generics import ListCreateAPIView
+from rest_framework.pagination import PageNumberPagination
+
+class StandardResultsSetPagination(PageNumberPagination):
+    page_size = 5  # On affiche 5 listes par page
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+class Todolist(ListCreateAPIView):
+    queryset = TodoList.objects.all().order_by('-id') # Les plus récents en premier
+    serializer_class = TodoListSerializer
+    pagination_class = StandardResultsSetPagination # On active la pagination ici
+Utilisez le code avec précaution.3. Ce qui change pour ton Front-end (Vue.js)C'est là qu'il faut être vigilant ! Quand tu actives la pagination, Django ne renvoie plus un simple tableau [...]. Il renvoie un objet avec des informations sur les pages.La réponse de l'API ressemblera désormais à ceci :json{
+    "count": 25,
+    "next": "http://api/v1/list/?page=2",
+    "previous": null,
+    "results": [  // Tes listes sont maintenant cachées ici !
+        {"id": 1, "name": "Ma liste"},
+        ...
+    ]
+}
+Utilisez le code avec précaution.Adaptation de ton Store Pinia :javascriptasync function initializeStore() {
+  isLoading.value = true
+  try {
+    const response = await axios.get('api/v1/Todolist/')
+    // ATTENTION : Les données sont maintenant dans response.data.results
+    todolist.value = response.data.results 
+    
+    // Tu peux aussi stocker response.data.count pour afficher le total réel
+    localStorage.setItem('myLists', JSON.stringify(todolist.value))
+  } catch (error) {
+    console.log(error)
+  } finally {
+    isLoading.value = false
+  }
+}
+Utilisez le code avec précaution.La réflexion "Algorithme" pour la suite :Le changement de page : Pour charger la page 2, tu devras faire axios.get('api/v1/Todolist/?page=2').L'illusion de fluidité : Quand tu cliques sur "Suivant", tu vides todolist.value et tu le remplis avec les nouveaux résultats.Veux-tu que je t'explique comment créer les boutons "Précédent" et "Suivant" dans ton template Vue.js pour piloter cette pagination ?
+
+
+rien ne passe j'ai 6 liste qui sont afficher ne devrait il pas etre 5 ?C'est tout à fait normal si tu n'as pas encore modifié tes Settings ou ta Vue dans Django. Par défaut, Django Rest Framework n'active pas la pagination tout seul, il renvoie tout d'un coup.Voici pourquoi tu en vois encore 6 (le total) et comment forcer le passage à 5 :1. La vérification côté Django (Obligatoire)Pour que Django coupe ta liste en morceaux, il faut lui dire quelle est la "taille" d'une page. Tu as deux options :Option A : Dans ton fichier settings.py (Global)C'est le plus simple, ça s'appliquera à tout ton projet.pythonREST_FRAMEWORK = {
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 5
+}
+Utilisez le code avec précaution.Option B : Directement dans ta Vue (Local)Si tu veux que ce soit spécifique à ta liste de Todo.pythonfrom rest_framework.pagination import PageNumberPagination
+
+class StandardResultsSetPagination(PageNumberPagination):
+    page_size = 5 # <--- C'est ici que tu décides !
+
+class Todolist(ListCreateAPIView):
+    queryset = TodoList.objects.all().order_by('-id')
+    serializer_class = TodoListSerializer
+    pagination_class = StandardResultsSetPagination # On lie la pagination
+Utilisez le code avec précaution.2. Comment savoir si ça marche ?Pour tester si Django fait bien son travail, regarde la réponse de ton API dans ton navigateur ou avec Axios :Si tu reçois un tableau direct : [ {...}, {...} ] -> La pagination ne marche pas.Si tu reçois un objet avec results : { "count": 6, "results": [...] } -> La pagination marche.3. Le piège dans le Store PiniaSi tu as activé la pagination dans Django, ton ancienne ligne todolist.value = response.data va faire "disparaître" tes listes de l'écran car response.data est devenu un objet et non plus un tableau.Tu dois écrire :javascripttodolist.value = response.data.results // .results contient le tableau de 5 éléments
+Utilisez le code avec précaution.Analyse ton terminal Django : Est-ce qu'il y a une erreur quand tu essaies d'accéder à l'URL ? Si tu vas manuellement sur http://127.0.0, vois-tu les champs "next" et "previous" apparaître ?On vérifie ensemble ton fichier settings.py ?
+
+
+
+
+
